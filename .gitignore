@@ -1,0 +1,13 @@
+# GameSir firmware and anything derived from it: never publish
+firmware/
+build/
+re/
+# third-party checkouts (see tools/fetch_deps.sh)
+third_party/
+# app build output and signing key
+app/build/
+app/*.apk
+app/*.apk.idsig
+app/debug.keystore
+__pycache__/
+.DS_Store

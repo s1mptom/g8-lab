@@ -1,0 +1,4 @@
+# G8+ MFi (g8mfi_fw/v9011/area.bin), DualSense mode (Home + X + Y): system rumble fix.
+# DS5 output report 0x02 handler 0X1E220C8..0X1E22100: motor bytes were x15 (max from 17/255) and held
+# 100 ms (motor never spins up; Linux sends one report per start/stop). Now 1:1 (calibration) and 20 s hold.
+220c8:5944402042e0204ebfeabbb55943402142e0204ebfeab5b50000000000000000000000000000000000000000000000000000000000000000

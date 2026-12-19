@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>G8 Lab</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="rail">
+  <div class="pad" id="pad">
+    <span class="led" aria-hidden="true"></span>
+    <div class="pad-mode" id="padMode">Нет геймпада</div>
+    <div class="pad-id" id="padId">подключи G8+ MFi</div>
+  </div>
+  <nav class="nav" aria-label="Разделы">
+    <button data-f data-screen="mode">Режим</button>
+    <button data-f data-screen="measure" class="on">Замер</button>
+    <button data-f data-screen="tune">Настройка</button>
+    <button data-f data-screen="firmware">Прошивка</button>
+  </nav>
+  <dl class="hint">
+    <dt><span class="key">LB</span><span class="key">RB</span></dt><dd>разделы</dd>
+    <dt><span class="key">A</span></dt><dd>нажать</dd>
+    <dt><span class="key">B</span></dt><dd>стоп, назад</dd>
+  </dl>
+</aside>
+
+<main>
+  <!-- Замер: главный экран -->
+  <section class="screen on" id="measure" aria-label="Замер">
+    <div class="chart-wrap">
+      <div class="chart-head">
+        <div class="views" role="tablist">
+          <button data-f class="view on" data-view="trace">След</button>
+          <button data-f class="view" data-view="curve">Сила</button>
+          <button data-f class="view" data-view="dur">Длительность</button>
+        </div>
+        <div class="legend" id="legend"><i class="sw ask"></i>Запрошено <i class="sw trace"></i>Мотор</div>
+      </div>
+      <canvas id="chart"></canvas>
+      <p class="chart-empty" id="chartEmpty"></p>
+    </div>
+    <div class="readouts">
+      <div><b id="rLat">—</b><span>задержка, мс</span></div>
+      <div><b id="rDur">—</b><span>длилось, мс</span></div>
+      <div><b id="rLvl">—</b><span>уровень</span></div>
+      <div><b id="rHold">—</b><span>держит</span></div>
+    </div>
+    <div class="controls">
+      <label class="slider"><span>Сила <b id="ampV">128</b></span><input data-f type="range" id="amp" min="1" max="255" value="128"></label>
+      <label class="slider"><span>Длительность <b id="msV">800</b> мс</span><input data-f type="range" id="ms" min="50" max="3000" step="50" value="800"></label>
+      <div class="seg" role="group" aria-label="Моторы">
+        <button data-f class="on" data-motors="both">Оба</button>
+        <button data-f data-motors="m0">Большой</button>
+        <button data-f data-motors="m1">Малый</button>
+      </div>
+      <div class="actions">
+        <button data-f class="primary" id="go">Проверить</button>
+        <button data-f id="sweepAmp">Прогнать силу</button>
+        <button data-f id="sweepDur">Прогнать длительность</button>
+      </div>
+    </div>
+    <p class="status" id="mStatus" role="status"></p>
+  </section>
+
+  <!-- Режим -->
+  <section class="screen" id="mode" aria-label="Режим">
+    <h1>Режим геймпада</h1>
+    <p class="lead" id="modeLead"></p>
+    <div class="modes" id="modeList"></div>
+  </section>
+
+  <!-- Настройка -->
+  <section class="screen" id="tune" aria-label="Настройка вибрации">
+    <p class="lead" id="tuneLead"></p>
+    <div class="tune">
+      <div class="chart-wrap">
+        <div class="chart-head">
+          <span class="axis-note">Сила мотора при запросе игры</span>
+          <div class="legend"><i class="sw trace"></i>Большой <i class="sw trace dash"></i>Малый</div>
+        </div>
+        <canvas id="tuneChart"></canvas>
+        <div class="level"><span>Сила</span>
+          <div class="seg" id="tLevel" role="group" aria-label="Сила">
+            <button data-f data-level="25">25%</button><button data-f data-level="50">50%</button><button data-f data-level="75">75%</button><button data-f data-level="100">100%</button>
+          </div>
+        </div>
+      </div>
+      <div class="tune-side">
+        <div class="motor">
+          <b>Большой мотор</b>
+          <label class="slider"><span>Порог <b id="min0V">0</b></span><input data-f type="range" id="min0" min="0" max="200" value="0"></label>
+          <label class="slider"><span>Предел <b id="max0V">255</b></span><input data-f type="range" id="max0" min="40" max="255" value="255"></label>
+        </div>
+        <div class="motor">
+          <b>Малый мотор</b>
+          <label class="slider"><span>Порог <b id="min1V">0</b></span><input data-f type="range" id="min1" min="0" max="200" value="0"></label>
+          <label class="slider"><span>Предел <b id="max1V">255</b></span><input data-f type="range" id="max1" min="40" max="255" value="255"></label>
+        </div>
+        <div class="actions">
+          <button data-f class="primary" id="tApply">Применить</button>
+          <button data-f id="tSweep">Замерить</button>
+          <button data-f id="tReset">Сбросить</button>
+        </div>
+      </div>
+    </div>
+    <p class="status" id="tStatus" role="status"></p>
+  </section>
+
+  <!-- Прошивка -->
+  <section class="screen" id="firmware" aria-label="Прошивка">
+    <h1>Прошивка</h1>
+    <ol class="steps">
+      <li>
+        <div class="step-text"><b>Скачать официальную 9011</b><span id="fwDlState">Файл берётся с сервера GameSir и проверяется по контрольной сумме.</span></div>
+        <button data-f id="fwDl">Скачать</button>
+      </li>
+      <li>
+        <div class="step-text"><b>Прошить 9514</b><span>Правки добавляются к официальной прошивке прямо на телефоне и пишутся в пульт по USB. Пульт в режиме Android, около минуты.</span>
+          <ul class="features">
+            <li><b>Вибрация в DualSense</b><small>сила 1:1, длится столько, сколько просит игра</small></li>
+            <li><b>Режимы: M + Home + A / B / X</b><small>пока зажаты M и Home, кнопки не уходят в телефон; буква переключает сразу. Старые комбинации убраны</small></li>
+            <li><b>Настройка из приложения</b><small>сила, порог и предел моторов без перепрошивки</small></li>
+          </ul>
+        </div>
+        <button data-f class="primary" id="fwFlash">Прошить</button>
+      </li>
+      <li>
+        <div class="step-text"><b>Файл для приложения GameSir</b><span id="fwBuildState">Если хочешь прошить через GameSir: zip ляжет в Загрузки/GameSir, номер должен быть больше установленного.</span></div>
+        <div class="build-box">
+          <label class="ver">Номер <input data-f id="fwVer" type="number" min="9100" max="9999" value="9514"></label>
+          <button data-f id="fwBuild">Сохранить</button>
+        </div>
+      </li>
+    </ol>
+  </section>
+</main>
+
+<!-- G8 Lab needs its firmware: shown over everything while the pad runs another one -->
+<div class="gate" id="gate" hidden>
+  <div class="gate-box">
+    <h1 id="gateTitle"></h1>
+    <p class="lead" id="gateText"></p>
+    <div class="gate-run" id="gateRun" hidden>
+      <div class="gate-bar" id="gateBar"><i></i></div>
+      <span class="gate-pct num" id="gatePct"></span>
+      <p class="gate-step" id="gateStep"></p>
+    </div>
+    <div class="actions" id="gateActs">
+      <button data-f class="primary" id="gateGo">Прошить</button>
+      <button data-f id="gateExit">Выйти</button>
+    </div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
