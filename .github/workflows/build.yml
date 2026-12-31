@@ -1,0 +1,65 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  # Runs third-party tools and downloads GameSir's firmware: no secrets, no write access, nothing uploaded.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
+      - run: sh tools/fetch_deps.sh
+      - name: The committed patch is what the generator makes
+        run: python3 -I tools/mk9515.py > /dev/null && git diff --exit-code patches
+      - run: python3 -I tools/build_fw.py 9011 9515 patches/edits_9515.txt
+      - run: python3 tools/test_modes.py
+      - run: sh app/test/check.sh
+
+  apk:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" "platforms;android-36" > /dev/null
+      - name: Build the APK
+        id: build
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}   # app/debug.keystore: updates install only with the same key
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf %s "$KEYSTORE_B64" | base64 -d > app/debug.keystore
+            echo signed=yes >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No KEYSTORE_B64 secret: the APK got a throwaway key and is not published"
+          fi
+          sh app/build.sh
+          v=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
+          mv app/g8lab.apk "G8-Lab-$v.apk"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.build.outputs.signed == 'yes'
+        with:
+          name: G8-Lab-${{ steps.build.outputs.version }}
+          path: G8-Lab-*.apk
+      - name: Pre-release when versionName is new
+        if: steps.build.outputs.signed == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.build.outputs.version }}
+        run: |
+          gh release view "v$V" > /dev/null 2>&1 ||
+            gh release create "v$V" "G8-Lab-$V.apk" --target "$GITHUB_SHA" --prerelease --title "G8 Lab $V" --generate-notes

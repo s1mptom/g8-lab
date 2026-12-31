@@ -2,7 +2,7 @@
 # Builds g8lab.apk without Gradle: javac -> d8 -> aapt2 (manifest + assets) -> zipalign -> apksigner (debug key).
 set -e
 cd "$(dirname "$0")"
-SDK=~/Library/Android/sdk
+SDK=${ANDROID_HOME:-~/Library/Android/sdk}
 BT=$SDK/build-tools/37.0.0
 JAR=$SDK/platforms/android-36/android.jar
 rm -rf build && mkdir -p build/classes build/dex build/assets

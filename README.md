@@ -107,11 +107,14 @@ screens. Russian and English, following the phone's language.
 
 ## Building
 
-The app builds without Gradle (JDK 17+, Android SDK build-tools 37 and platform 36; paths at the top of the script):
+The app builds without Gradle (JDK 17+, Android SDK build-tools 37 and platform 36; `ANDROID_HOME`, or `~/Library/Android/sdk`):
 
 ```sh
 sh app/build.sh                 # -> app/g8lab.apk, signed with a local debug key
 ```
+
+Every push to `main` runs the tests and builds the APK on GitHub ([build.yml](.github/workflows/build.yml)); a new
+`versionName` in `app/AndroidManifest.xml` also becomes a pre-release.
 
 Firmware tools (Python 3, no extra packages):
 
