@@ -25,12 +25,14 @@ rumble command to 100 ms and multiplies the strength by 15, so the motor barely 
 
 ## What G8 Lab changes
 
-Firmware **9514** is the official 9011 firmware with a small patch:
+Firmware **9515** is the official 9011 firmware with a small patch:
 
 - **DualSense rumble that follows the game.** Motor strength 1:1 (0–255), and the rumble lasts until the game stops
   it, so short taps, long rumbles and everything in between come through.
 - **Mode switching on M + Home.** Hold M, then Home: the controller buzzes and stops sending buttons to the phone.
-  Tap a letter to switch. The stock combos that switched modes by accident are gone.
+  Tap a letter to switch. The stock combos that switched modes by accident are gone. DualSense and Xbox 360 stay
+  selected after the controller sleeps or is replugged (stock forgets Xbox 360, and leaves DualSense for Android mode
+  when the phone sets the light bar).
 - **Rumble tuning from the app.** Overall strength (25 / 50 / 75 / 100 %) and each motor's start threshold and
   maximum, stored in the controller and used in every mode.
 
@@ -58,7 +60,7 @@ So: flash once, press **M + Home + B**, play.
 ### How flashing works, and what could go wrong
 
 - The app downloads the **official** 9011 firmware from GameSir's own update server (`ota.xiaoji.com`), checks its
-  SHA-256, and applies the patch from this repository ([`patches/edits_9514.txt`](patches/edits_9514.txt)) on the
+  SHA-256, and applies the patch from this repository ([`patches/edits_9515.txt`](patches/edits_9515.txt)) on the
   phone. GameSir's firmware is not part of this repository or of the APK.
 - It switches the controller into its USB loader the same way GameSir's app does, then writes only the blocks that
   differ. Block 0 is erased first and written last, every block is checked by CRC, then the controller restarts.
@@ -76,7 +78,7 @@ Flashing custom firmware is at your own risk. It was developed and tested on one
 The app measures rumble with the phone's accelerometer, the controller lying on a bed. In DualSense mode, through
 Android's normal rumble path (the same one games use):
 
-| | Stock firmware | G8 Lab 9514 |
+| | Stock firmware | G8 Lab |
 |---|---|---|
 | A 50 ms … 3 s rumble lasts | ~0.1–0.2 s, always | as asked, + ~0.4 s motor spin-down |
 | Strength 8 / 64 / 128 / 255 (level, both motors) | a weak tick whatever the value | 0.65 / 1.05 / 1.51 / 2.22 |
@@ -93,7 +95,7 @@ Tuning spreads it over the whole range.
 
 - **Measure**: rumbles the controller and measures delay, duration and level, plus strength and duration sweeps.
 - **Mode**: shows which mode the controller is in and the key combos.
-- **Tuning**: strength and per-motor threshold / maximum (Android mode, firmware 9514).
+- **Tuning**: strength and per-motor threshold / maximum (Android mode, firmware 9515).
 - **Firmware**: download, flash, or save a zip for GameSir's app.
 
 Works with touch or with the controller itself: D-pad to move, A to press, B to stop or go back, LB / RB to switch
@@ -115,8 +117,9 @@ Firmware tools (Python 3, no extra packages):
 
 ```sh
 sh tools/fetch_deps.sh          # pi32v2-isa, jun182's mfifw.py, official firmware 8900 + 9011 (gitignored folders)
-python3 -I tools/mk9514.py      # assemble the patch -> patches/edits_9514.txt
-python3 -I tools/build_fw.py 9011 9514 patches/edits_9514.txt   # -> build/9514/G8-Plus-MFi-firmware-9514.zip
+python3 -I tools/mk9515.py      # assemble the patch -> patches/edits_9515.txt
+python3 -I tools/build_fw.py 9011 9515 patches/edits_9515.txt   # -> build/9515/G8-Plus-MFi-firmware-9515.zip
+python3 tools/test_modes.py     # runs the patched firmware in an emulator: mode after sleep / replug, M + Home + letter
 sh app/test/check.sh            # the app's on-phone build == build_fw.py; the flasher against a simulated loader
 ```
 
@@ -124,8 +127,8 @@ Layout:
 
 - `app/`: the Android app. A WebView UI (`assets/web`) over a small Java bridge: rumble and accelerometer trials,
   the GameSir vendor channel, the on-phone firmware build and the USB flasher.
-- `patches/`: edit files (`<hex offset>:<hex bytes>`) applied to an official image. `edits_9514.txt` is current.
-- `tools/`: the patch assembler, zip builder and reverse-engineering helpers.
+- `patches/`: edit files (`<hex offset>:<hex bytes>`) applied to an official image. `edits_9515.txt` is current.
+- `tools/`: the patch assembler, zip builder, firmware emulator with its test, and reverse-engineering helpers.
 - `docs/NOTES.md`: reverse-engineering notes (firmware layout, USB modes, rumble path, the loader protocol,
   measurements). `docs/DESIGN.md`: the app's design plan.
 

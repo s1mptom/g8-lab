@@ -15,19 +15,19 @@ public class FirmwareCheck {
         String sha = Firmware.sha256(Firmware.patch(ota, offs, data));
         if (!sha.equals("4791064ffeec616701a2439b0ec6601276c7e858ee2420bb137045bea11c0ff3"))
             throw new AssertionError("9512 mismatch: " + sha);
-        // 9514: same bytes as tools/build_fw.py made (build/9514, from patches/edits_9514.txt)
+        // 9515: same bytes as tools/build_fw.py made (build/9515, from patches/edits_9515.txt)
         data = new ArrayList<>();
-        offs = edits("patches/edits_9514.txt", data);
+        offs = edits("patches/edits_9515.txt", data);
         byte[] py;
-        try (var z = new java.util.zip.ZipFile("build/9514/G8-Plus-MFi-firmware-9514.zip")) {
+        try (var z = new java.util.zip.ZipFile("build/9515/G8-Plus-MFi-firmware-9515.zip")) {
             py = z.getInputStream(z.getEntry("ota.bin")).readAllBytes();
         }
-        if (!java.util.Arrays.equals(Firmware.patch(ota, offs, data), py)) throw new AssertionError("9514 differs from build_fw.py");
+        if (!java.util.Arrays.equals(Firmware.patch(ota, offs, data), py)) throw new AssertionError("9515 differs from build_fw.py");
         offs.add(new int[]{offs.get(0)[0] + 4});
         data.add(new byte[]{1});
         try { Firmware.patch(ota, offs, data); throw new AssertionError("overlap not caught"); }
         catch (java.io.IOException expected) {}
-        System.out.println("ok: on-phone build == build_fw.py (9512, 9514)");
+        System.out.println("ok: on-phone build == build_fw.py (9512, 9515)");
     }
 
     /** Edit file -> offsets; the bytes are added to out. */

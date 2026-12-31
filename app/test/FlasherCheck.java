@@ -129,16 +129,16 @@ public class FlasherCheck {
 
     public static void main(String[] a) throws Exception {
         byte[] stock = Files.readAllBytes(Path.of("firmware/9011/ota.bin"));
-        byte[] v9512 = build(stock, "patches/edits_9011_raw.txt"), v9514 = build(stock, "patches/edits_9514.txt");
+        byte[] v9512 = build(stock, "patches/edits_9011_raw.txt"), v9515 = build(stock, "patches/edits_9515.txt");
         Flasher.Progress quiet = (step, done) -> {};
         for (int[] cfg : new int[][]{{0, 0x1000, 4096}, {0x5000, 0x2000, 256}}) {
-            // 9512 -> 9514: only the changed blocks are written, block 0 last; CRCs checked; reboot
+            // 9512 -> 9515: only the changed blocks are written, block 0 last; CRCs checked; reboot
             Sim s = new Sim(cfg[0], cfg[1], cfg[2]);
             s.load(v9512);
-            s.flash(v9514, false, quiet);
-            expectImage(s, v9514);
+            s.flash(v9515, false, quiet);
+            expectImage(s, v9515);
             check(s.rebooted, "reboot");
-            int blocks = (v9514.length - s.from + s.block - 1) / s.block;
+            int blocks = (v9515.length - s.from + s.block - 1) / s.block;
             check(s.erases < blocks / 2, "erased " + s.erases + " of " + blocks + " blocks");
 
             // another firmware in the pad: refused before any erase, pad sent back
@@ -146,18 +146,18 @@ public class FlasherCheck {
             byte[] other = v9512.clone();
             new Random(1).nextBytes(other);
             s.load(other);
-            try { s.flash(v9514, false, quiet); throw new AssertionError("mismatch not caught"); }
+            try { s.flash(v9515, false, quiet); throw new AssertionError("mismatch not caught"); }
             catch (Flasher.Mismatch m) { check(s.erases == 0 && s.writes == 0 && s.rebooted, "mismatch: untouched"); }
             s.rebooted = false;
-            s.flash(v9514, true, quiet); // forced: writes everything
-            expectImage(s, v9514);
+            s.flash(v9515, true, quiet); // forced: writes everything
+            expectImage(s, v9515);
 
             // already there: nothing written
             s = new Sim(cfg[0], cfg[1], cfg[2]);
-            s.load(v9514);
-            s.flash(v9514, false, quiet);
+            s.load(v9515);
+            s.flash(v9515, false, quiet);
             check(s.erases == 0 && s.writes == 0 && s.rebooted, "same image: untouched");
         }
-        System.out.println("ok: Flasher vs simulated loader (9512 -> 9514, other firmware, same firmware)");
+        System.out.println("ok: Flasher vs simulated loader (9512 -> 9515, other firmware, same firmware)");
     }
 }

@@ -21,12 +21,13 @@ Wired USB-C telescopic pad, JieLi BR23/AC635x (pi32v2 CPU) + a second small MCU 
 | 15 | 3537:2106 | ? |
 | 17 | 045e:028e X360 | OUT handler ignores rumble (mode not in the switch) |
 
-Full table: see `docs/REPORT_modes.md` (to be filled from the modes RE).
-
-## Mode switching in 9514 (tools/mk9514.py; 9513 had B Xbox, key bit 4 DualSense, bit 3 mode 13)
+## Mode switching in 9515 (tools/mk9515.py; 9513 had B Xbox, key bit 4 DualSense, bit 3 mode 13)
 - Hold M, then Home: the pad buzzes (150 ms) and sends no buttons to the host; tap A Android (7), B DualSense (4),
-  X Xbox 360 (6); Y does nothing, mode 13 (3537:0107) is no longer reachable. Keys stay muted until all are
-  released. Same mode = nothing.
+  X Xbox 360 (6); Y does nothing, mode 13 (3537:0107) is no longer reachable. Keys stay muted until all but
+  LT / RT are released. Same mode = nothing.
+- 9513 / 9514 compared the keys held with M + Home exactly. LT / RT bits are set whenever a trigger is off its zero, so
+  with such a trigger the pad buzzed, the letter did nothing and every button stayed muted until LT / RT read 0 or a replug.
+  9515 tests the letter's bit and ignores LT / RT.
 - Hook: key scanner 0x1E1A488 (`r6 = r0 | r2` builds the key word that feeds both the host report state at
   r13+1472 and the combo words [r13+228..244]) -> call SEL; SEL lives in the stock combo area 0x1E1AB66..0x1E1AC4E,
   which is skipped (all stock mode combos removed). b[r13+660] (old Start + Options latch) = "select active".
@@ -74,7 +75,19 @@ dfu 3537:2001)", native libJieLiUsbOta.so (class JL_Bootloader, symbols not stri
 - Home + X + Y: -> DualSense (mode 4), **only within ~5 s after a USB (re)connection**
   (timestamp set when the "host connected" flag goes up). Practical way: Start + Options, then Home + X + Y right away.
 - M + Home: -> mode 17.
-- The chosen mode persists across reconnects.
+- After a restart only DualSense persists: when the saved settings arrive (0x1E1D19C) or the PD chip reports its USB
+  switch (0x1E18DFE), saved mode b[cfg+365] == 4 is kept, anything else becomes 17 (auto-detect; Android on a phone)
+  and is saved as 17. 9515 also keeps 6 (Xbox 360).
+- Sleep = restart: after 600 s idle (0x1E212A0) the pad saves its settings to the PD chip (0x1E1DDB0) and the main chip
+  powers off (0x1E23350); Home / A / B / X / Y wake it and it boots from scratch. The PD chip keeps running and gives the
+  settings back ~0.5 s later, as after plugging in.
+- DualSense mode can also end by itself: its output report handler (0x1E2206E) calls usbd_mode_switch(7), which saves
+  Android, on a report 0x02 with valid_flag1 == 4 (light bar only) and green or blue != 0. Linux hid-playstation sets
+  the light bar to (0, 0, 128) on connect and the player LEDs a moment later, from one deferred worker: flags merged
+  (0x14) = nothing happens, worker ran in between (4) = the pad leaves for Android, also right after M + Home + B.
+  So it depends on the phone's timing (seen on the pad with 9514 on 2026-12-31: woke up in Android, M + Home + B went
+  white and back to blue, the second try held). 9515 ignores it when the saved mode is 4; an auto-detected DualSense still yields.
+- Checked by running the firmware's own code: tools/test_modes.py on tools/emu.py (main chip only, other chips modelled).
 - LED color by mode (seen on the pad): Android blue, DualSense white, X360 green.
 
 ## Rumble
@@ -91,7 +104,8 @@ dfu 3537:2001)", native libJieLiUsbOta.so (class JL_Bootloader, symbols not stri
 | 9511 | 9011 | 1..255 -> 104..255, 20 s hold | tested: works, strength range compressed |
 | 9512 | 9011 | 1:1, 20 s hold | tested: best; every amplitude spins the motor |
 | 9513 | 9011 | = 9512 + M + Home mode select + tunable min/max + bcdDevice 0x9513 marker | flashed from G8 Lab, works |
-| 9514 | 9011 | = 9513 with A Android / B DualSense / X Xbox, no mode 13, marker 0x9514 | built, not flashed yet |
+| 9514 | 9011 | = 9513 with A Android / B DualSense / X Xbox, no mode 13, marker 0x9514 | flashed from G8 Lab, A / B / X checked on the pad; released in v1.0 |
+| 9515 | 9011 | = 9514 + a light bar report does not end DualSense + Xbox 360 kept after sleep / replug + letters work with a trigger off its zero, marker 0x9515 | passes tools/test_modes.py; flashed from G8 Lab, modes switch on the pad; sleep in Xbox not checked yet |
 
 ## Measurements (Rumble Lab, phone accelerometer ~488 Hz, pad on a mattress)
 - Stock DS mode: any one-shot rumble = ~0.1-0.2 s tick; strength graded only for amp 7..17.

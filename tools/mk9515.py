@@ -1,22 +1,31 @@
-"""Assemble the 9514 patch set for official G8+ MFi 9011 and write it as an edit file.
+"""Assemble the 9515 patch set for official G8+ MFi 9011 and write it as an edit file.
 
-usage: python3 -I tools/mk9514.py [out.txt]   (default patches/edits_9514.txt)
-9514 = 9513 with the mode letters A Android / B DualSense / X Xbox 360 and no mode 13 (Y does nothing).
+usage: python3 -I tools/mk9515.py [out.txt]   (default patches/edits_9515.txt)
+9515 = 9514 + DualSense no longer drops to Android when the phone sets the light bar (edit 6), Xbox 360 survives sleep
+and replug (edit 5), and the mode letters work whatever else is held (a trigger that does not rest at exactly 0 used to
+block them and then left every button muted).
 
 Edits, each checked against the stock bytes first:
 1. DualSense rumble (output report 0x02): motor bytes 1:1, 20 s hold (= 9512). The block's spare bytes hold
    CFG, the helper used by edit 3.
 2. Mode select: while M + Home are held the pad sends no buttons to the host and runs no other combo; a tap on
-   A / B / X switches the mode at once (Android / DualSense / Xbox 360); Y does nothing. The keys stay muted until
-   all are released. A short buzz marks the start. Hooked where the key scanner builds the key word (0x1E1A488).
+   A / B / X switches the mode at once (Android / DualSense / Xbox 360); Y does nothing. Other keys held at the same
+   time do not matter. The keys stay muted until all but the triggers are released: a trigger that rests off its zero
+   counts as a held key. A short buzz marks the start. Hooked where the key scanner builds the key word (0x1E1A488).
    Every stock mode combo is gone: Start + Options (Android <-> Xbox), Home + X + Y (DualSense, 5 s after
    plugging in), M + Home (mode 17), Home + Y in Xbox mode, Start + Options in mode 11. The hook lives in their place.
 3. GCM command 0x25 "set rumble": also takes per-motor min/max (bytes 5/7 and 9/11) and keeps them in the saved
    config, so the tool can tune rumble at run time. max = 0 keeps the saved min/max: GameSir's app sends zeros
    there (stock then drops min/max to 0/255 until a replug; 9513+ keeps them).
-4. Marker: bcdDevice of the Android-mode device descriptors (3537:0112, three copies) = 0x9514, so G8 Lab can tell
+4. Marker: bcdDevice of the Android-mode device descriptors (3537:0112, three copies) = 0x9515, so G8 Lab can tell
    its firmware from UsbDevice.getVersion() without talking to the pad. The DualSense descriptor stays: Android
    picks DualSense key layouts by the input version (bcdDevice | 0x8000).
+5. Mode after a restart (sleep is one: the main chip powers off and boots again): stock keeps only a saved DualSense mode
+   and turns anything else into 17 (auto-detect: Android on a phone). Now Xbox 360 is kept too.
+6. Light bar in DualSense mode: stock takes an output report that sets only a green / blue light bar for the sign of an
+   Android host, switches to Android mode and saves it. Linux hid-playstation sends exactly that on connect whenever
+   its output worker runs before the player LEDs are set, so it depends on the phone's timing. Now a DualSense mode
+   chosen by the user stays; one found by auto-detect still gives way.
 """
 import hashlib, os, sys
 
@@ -30,13 +39,15 @@ MOTOR_CFG = 0x1E17FF2   # cfg_motor(idx, min, max, level 0-4): scale/min/max use
 MODE_SWITCH = 0x1E1A290  # usbd_mode_switch(mode)
 BUZZ = 0x1E1A158         # buzz(ms): both motors at 255
 USB_STATE = 0x4410        # b[+5] = current USB mode
+SAVED_MODE = 0x50F4 + 365 # RAM copy of the saved config: the mode chosen last
 AFTER_COMBOS = 0x1E1AC4E  # key handler code after the stock mode combos
 
-# USB modes: 7 Android (3537:0112), 6 Xbox 360 (xpad; 17 is not restored after a replug), 4 DualSense (054c:0ce6),
+# USB modes: 7 Android (3537:0112), 6 Xbox 360 (xpad), 4 DualSense (054c:0ce6), 17 auto-detect,
 # 13 (3537:0107, purpose unknown, no longer reachable). Key word bits: A 0, B 1, physical X 3 (checked on the pad:
 # 9513's bit-3 combo answered to X), physical Y 4, Home 12, M 21.
 SELECT_KEYS = 0x201000
 X_BIT = 3
+TRIGGERS = 0x300  # set while a trigger is off its zero, which for some triggers is always
 COMBOS = [(1 << 0, 7), (1 << 1, 4), (1 << X_BIT, 6)]
 
 DS5 = (0x1E220C8, 0x38,
@@ -83,10 +94,11 @@ COMBOS_PROG = [
     (None, "if (r1 == r0) goto {PICK0}"),
     (None, "r1 = b[r13+r2] (u)"),
     (None, "if (r1 == 0) goto {RET}"),   # no selection going on: keys pass
-    (None, "if (r6 == 0) goto {DONE}"),
+    (None, f"r1 = r6 & {~TRIGGERS & 0xFFFFFFFF:#x}"),
+    (None, "if (r1 == 0) goto {DONE}"),
     (None, "r6 = 0"),                    # after a selection: mute until every key is up
     ("RET", "rts"),
-    ("DONE", "b[r13+r2] = r6"),          # all released: selection over
+    ("DONE", "b[r13+r2] = r1"),          # all released: selection over
     (None, "rts"),
     ("PICK0", "[--sp] = {{rets, r4}}"),
     (None, "r4 = r6"),
@@ -99,15 +111,43 @@ COMBOS_PROG = [
     (None, "r0 = 150"),
     (None, "call {BUZZ}"),               # selection starts
 ] + [x for i, (bit, mode) in enumerate(COMBOS[:-1])
-        for x in (("PICK" if i == 0 else None, f"r0 = {mode}"), (None, f"if (r4 == {bit}) goto {{SW}}"))] + [
+        for x in (("PICK" if i == 0 else None, f"r0 = {mode}"), (None, f"if ((r4 & {bit}) != 0) goto {{SW}}"))] + [
     (None, f"r0 = {COMBOS[-1][1]}"),
-    (None, f"if (r4 != {COMBOS[-1][0]}) goto {{OUT}}"),
+    (None, f"if ((r4 & {COMBOS[-1][0]}) == 0) goto {{OUT}}"),
     ("SW", f"r1 = {USB_STATE}"),
     (None, "r1 = b[r1+5] (u)"),
     (None, "if (r0 == r1) goto {OUT}"),  # already there (the keys are still down after a switch)
     (None, "call {MODE_SWITCH}"),
     ("OUT", "{{pc, r4}} = [sp++]"),
+    # SAVED(r0 = 365, r2 = saved mode; r7 = saved config) -> r1 = mode to start in; what is not kept is saved as 17
+    ("SAVED", "r1 = r2"),
+    (None, "r2 = r2 & 0xFD"),
+    (None, "if (r2 == 4) goto {KEPT}"),  # 4 DualSense, 6 Xbox 360
+    (None, "r1 = 17"),
+    (None, "b[r7+r0] = r1"),
+    ("KEPT", "rts"),
+    # LIGHT: the host set the light bar in DualSense mode. A chosen DualSense mode (saved 4) stays
+    ("LIGHT", f"r0 = {SAVED_MODE}"),
+    (None, "r0 = b[r0+0] (u)"),
+    (None, "if (r0 == 4) goto {KEPT}"),
+    (None, "r0 = 7"),
+    (None, "goto {MODE_SWITCH}"),
 ]
+
+# "r1 = 4; if (r2 != 4) { r1 = 17; b[r7+r0] = r1 }": when the saved settings arrive after a start
+START = (0x1E1D1A6, 12, "4124b2e804404131d8ee7110")
+START_PROG = [(None, "call {SAVED}")]
+# The same with r1 = 365 and the mode in r0: when the PD chip reports a change of the USB switch
+USB_SW = (0x1E18DFE, 20, "41e06d01d8ee70214024b2e804404031d8ee7101")
+USB_SW_PROG = [
+    (None, "r0 = 365"),
+    (None, "r2 = b[r7+r0] (u)"),
+    (None, "call {SAVED}"),
+    (None, "r0 = r1"),
+]
+# "r0 = 7; call MODE_SWITCH": DualSense output report with nothing but a green / blue light bar
+LIGHTBAR = (0x1E2208C, 6, "4027bfeaffc0")
+LIGHTBAR_PROG = [(None, "call {LIGHT}")]
 
 GCM25 = (0x1E2022C, 0x3A,
          "04f180a168444139f4f100316a48f4f120014560a0e1103252ee54088014"
@@ -138,7 +178,7 @@ def code(text):
 
 def assemble(blocks, syms):
     """blocks: [(start, size, prog)] sharing labels; returns {start: bytes} padded with nops."""
-    sizes = {b[0]: [len(code(t.format(**{k: 0 for k in "MOTOR_SET MOTOR_CFG MODE_SWITCH AFTER_COMBOS BUZZ END CFG KEEP SEL PICK0 PICK RET DONE SW OUT".split()})))
+    sizes = {b[0]: [len(code(t.format(**{k: 0 for k in "MOTOR_SET MOTOR_CFG MODE_SWITCH AFTER_COMBOS BUZZ END CFG KEEP SEL PICK0 PICK RET DONE SW OUT SAVED KEPT LIGHT".split()})))
                     for _, t in b[2]] for b in blocks}
     for _ in range(8):  # re-layout until the sizes settle (branch forms depend on distance)
         addrs, labels = {}, dict(syms)
@@ -181,10 +221,10 @@ def show(start, blob):
 
 # bcdDevice (descriptor + 12) of the three 3537:0112 device descriptors
 MARKER = [(0x1E2E848, 2, "0001"), (0x1E2E85A, 2, "0001"), (0x1E2E86C, 2, "0000")]
-MARKER_BYTES = (0x9514).to_bytes(2, "little")
+MARKER_BYTES = (0x9515).to_bytes(2, "little")
 
 area = open(os.path.join(ROOT, "firmware", "9011", "area.bin"), "rb").read()
-for start, size, stock in (DS5, HOOK, COMBOS_AREA, GCM25, *MARKER):
+for start, size, stock in (DS5, HOOK, COMBOS_AREA, GCM25, START, USB_SW, LIGHTBAR, *MARKER):
     have = area[start - BASE:start - BASE + size]
     have = "sha256:" + hashlib.sha256(have).hexdigest() if stock.startswith("sha256:") else have.hex()
     if have != stock:
@@ -193,7 +233,8 @@ for start, size, stock in (DS5, HOOK, COMBOS_AREA, GCM25, *MARKER):
 syms = {"MOTOR_SET": MOTOR_SET, "MOTOR_CFG": MOTOR_CFG, "MODE_SWITCH": MODE_SWITCH, "AFTER_COMBOS": AFTER_COMBOS,
         "BUZZ": BUZZ}
 blocks = [(DS5[0], DS5[1], DS5_PROG), (HOOK[0], HOOK[1], HOOK_PROG), (COMBOS_AREA[0], COMBOS_AREA[1], COMBOS_PROG),
-          (GCM25[0], GCM25[1], GCM25_PROG)]
+          (GCM25[0], GCM25[1], GCM25_PROG), (START[0], START[1], START_PROG), (USB_SW[0], USB_SW[1], USB_SW_PROG),
+          (LIGHTBAR[0], LIGHTBAR[1], LIGHTBAR_PROG)]
 out, labels = assemble(blocks, syms)
 for start, size, _ in MARKER:
     assert area[start - BASE - 12:start - BASE - 4] == bytes.fromhex("1201") + area[start - BASE - 10:start - BASE - 4] \
@@ -203,11 +244,12 @@ for start, blob in out.items():
     show(start, blob)
 out.update({start: MARKER_BYTES for start, _, _ in MARKER})
 
-dst = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "patches", "edits_9514.txt")
+dst = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "patches", "edits_9515.txt")
 with open(dst, "w") as f:
-    f.write("# G8+ MFi 9011 -> 9514 (tools/mk9514.py): DualSense rumble 1:1 + 20 s hold; modes only by M + Home\n")
+    f.write("# G8+ MFi 9011 -> 9515 (tools/mk9515.py): DualSense rumble 1:1 + 20 s hold; modes only by M + Home\n")
     f.write(f"# (held: buttons muted) + tap A Android / B DualSense / X Xbox 360 (key bit {X_BIT}), stock mode combos removed;\n")
-    f.write("# GCM 0x25 takes per-motor min/max (bytes 5/7, 9/11, max 0 = keep saved). Android-mode bcdDevice = 0x9514.\n")
+    f.write("# Xbox 360 kept after sleep / replug, like DualSense; a light bar report does not end a chosen DualSense mode;\n")
+    f.write("# GCM 0x25 takes per-motor min/max (bytes 5/7, 9/11, max 0 = keep saved). Android-mode bcdDevice = 0x9515.\n")
     for start, blob in out.items():
         f.write(f"{start - BASE:x}:{blob.hex()}\n")
 print("written", dst)

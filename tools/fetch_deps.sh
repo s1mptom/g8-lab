@@ -13,6 +13,6 @@ for v in 8900 9011; do
   z=firmware/$v/G8-Plus-MFi-firmware-$v.zip
   [ -f "$z" ] || curl -fL -o "$z" "https://ota.xiaoji.com/download/G8-Plus-MFi-firmware-$v.zip"
   (cd firmware/$v && unzip -o -q "G8-Plus-MFi-firmware-$v.zip")
-  python3 -I tools/g8mfi.py firmware/$v/ota.bin firmware/$v/area.bin  # decrypted program area (tools/mk9514.py)
+  python3 -I tools/g8mfi.py firmware/$v/ota.bin firmware/$v/area.bin  # decrypted program area (tools/mk9515.py)
 done
 echo done
