@@ -19,8 +19,8 @@ jobs:
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
       - run: sh tools/fetch_deps.sh
       - name: The committed patch is what the generator makes
-        run: python3 -I tools/mk9515.py > /dev/null && git diff --exit-code patches
-      - run: python3 -I tools/build_fw.py 9011 9515 patches/edits_9515.txt
+        run: python3 -I tools/mk9516.py > /dev/null && git diff --exit-code patches
+      - run: python3 -I tools/build_fw.py 9011 9516 patches/edits_9516.txt
       - run: python3 tools/test_modes.py
       - run: sh app/test/check.sh
 

@@ -17,14 +17,18 @@ Wired USB-C telescopic pad, JieLi BR23/AC635x (pi32v2 CPU) + a second small MCU 
 | 6 | 3537:1135/1125 or 045e:028e | X360-style; OUT handler takes `00 08 00 L R` (20 s hold) |
 | 7 | 3537:0112 Android | gamepad HID has no output report: no system rumble; vendor HID iface 1 (GCM) |
 | 11 | 3537:0112 (USB 1.1) | |
-| 13 | 3537:0107 | ? |
+| 13 | 3537:0107 iPhone | iAP2 accessory; only auto-detect (mode 17) leads here |
 | 15 | 3537:2106 | ? |
 | 17 | 045e:028e X360 | OUT handler ignores rumble (mode not in the switch) |
 
-## Mode switching in 9515 (tools/mk9515.py; 9513 had B Xbox, key bit 4 DualSense, bit 3 mode 13)
-- Hold M, then Home: the pad buzzes (150 ms) and sends no buttons to the host; tap A Android (7), B DualSense (4),
-  X Xbox 360 (6); Y does nothing, mode 13 (3537:0107) is no longer reachable. Keys stay muted until all but
+## Mode switching in 9516 (tools/mk9516.py; 9513 had B Xbox, key bit 4 DualSense, bit 3 mode 13)
+- Hold M, then Home: the pad buzzes (150 ms) and sends no buttons to the host; tap A auto-detect (17), B DualSense (4),
+  X Xbox 360 (6); Y does nothing. Keys stay muted until all but
   LT / RT are released. Same mode = nothing.
+- A up to 9515 was Android (7), so an iPhone got its mode 13 back only after a replug. Now A starts mode 17: the
+  detection result (0x1E1EA82) 9 -> 13 iPhone, 4 -> DualSense (PS5), all others -> b[cfg+368] if it is 4, 6, 7, 11 or 13,
+  else 7 or 6. So A also sets b[cfg+368] = 7. One switch per press: b[r13+660] holds the mode picked last, because
+  detection ends in another mode while A may still be down.
 - 9513 / 9514 compared the keys held with M + Home exactly. LT / RT bits are set whenever a trigger is off its zero, so
   with such a trigger the pad buzzed, the letter did nothing and every button stayed muted until LT / RT read 0 or a replug.
   9515 tests the letter's bit and ignores LT / RT.
@@ -88,7 +92,9 @@ dfu 3537:2001)", native libJieLiUsbOta.so (class JL_Bootloader, symbols not stri
   So it depends on the phone's timing (seen on the pad with 9514 on 2026-12-31: woke up in Android, M + Home + B went
   white and back to blue, the second try held). 9515 ignores it when the saved mode is 4; an auto-detected DualSense still yields.
 - Checked by running the firmware's own code: tools/test_modes.py on tools/emu.py (main chip only, other chips modelled).
-- LED color by mode (seen on the pad): Android blue, DualSense white, X360 green.
+- LED color by mode (table at 0x1E21390, RGB in [0x5940+600]; three full RGB LEDs, any color works): Android 0000FF,
+  DualSense FFFFFF, X360 00FF00 (all seen on the pad), mode 11 00FFFF, iPhone FFFFFE once the phone accepted the pad, off
+  before that. 9516 makes the iPhone color 00FFFF (turquoise, seen on the pad).
 
 ## Rumble
 - `motor_set(idx, strength 0-255, duration ms)`: 8900 0x1E18CD2, 9011 0x1E18C4A; per motor scale/min/max config,
@@ -105,7 +111,8 @@ dfu 3537:2001)", native libJieLiUsbOta.so (class JL_Bootloader, symbols not stri
 | 9512 | 9011 | 1:1, 20 s hold | tested: best; every amplitude spins the motor |
 | 9513 | 9011 | = 9512 + M + Home mode select + tunable min/max + bcdDevice 0x9513 marker | flashed from G8 Lab, works |
 | 9514 | 9011 | = 9513 with A Android / B DualSense / X Xbox, no mode 13, marker 0x9514 | flashed from G8 Lab, A / B / X checked on the pad; released in v1.0 |
-| 9515 | 9011 | = 9514 + a light bar report does not end DualSense + Xbox 360 kept after sleep / replug + letters work with a trigger off its zero, marker 0x9515 | passes tools/test_modes.py; flashed from G8 Lab, modes switch on the pad; sleep in Xbox not checked yet |
+| 9515 | 9011 | = 9514 + a light bar report does not end DualSense + Xbox 360 kept after sleep / replug + letters work with a trigger off its zero, marker 0x9515 | passes tools/test_modes.py; flashed from G8 Lab, modes switch on the pad; the reporter of issue #1 confirmed the sleep fix; released in v1.1 |
+| 9516 | 9011 | = 9515 + A detects the phone (Android / iPhone), iPhone LED turquoise, marker 0x9516 | passes tools/test_modes.py; flashed from G8 Lab: A finds an iPhone and an Android phone, on the iPhone B / X and back to A work without a replug; rumble on iOS not checked; released in v1.2 |
 
 ## Measurements (Rumble Lab, phone accelerometer ~488 Hz, pad on a mattress)
 - Stock DS mode: any one-shot rumble = ~0.1-0.2 s tick; strength graded only for amp 7..17.

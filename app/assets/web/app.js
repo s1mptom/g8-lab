@@ -18,7 +18,7 @@ const HTML_EN = { // static texts of index.html
   'Применить': 'Apply', 'Замерить': 'Measure', 'Сбросить': 'Reset',
   'Скачать официальную 9011': 'Download the official 9011',
   'Файл берётся с сервера GameSir и проверяется по контрольной сумме.': 'From GameSir\'s own server, checked against its checksum.',
-  'Скачать': 'Download', 'Прошить 9515': 'Flash 9515',
+  'Скачать': 'Download', 'Прошить 9516': 'Flash 9516',
   'Правки добавляются к официальной прошивке прямо на телефоне и пишутся в пульт по USB. Пульт в режиме Android, около минуты.':
     'The patch is applied to the official firmware on the phone and written to the controller over USB. Controller in Android mode, about a minute.',
   'Вибрация в DualSense': 'Rumble in DualSense mode', 'сила 1:1, длится столько, сколько просит игра': 'strength 1:1, lasts as long as the game asks',
@@ -61,7 +61,7 @@ window.G8ev = (name, v) => {
   else if (name === 'usb') { gateCheck(); if ($('#tune').classList.contains('on')) tuneLead(); }
 };
 
-// ---- pad modes, recognised by USB id; c = the pad's LED color in that mode; combos of firmware 9515
+// ---- pad modes, recognised by USB id; c = the pad's LED color in that mode; combos of firmware 9516
 const MODES = [
   { id: 'android', name: 'Android', usb: ['3537:0112'], c: '#5AA2FF', combo: 'A',
     note: L('Режим по умолчанию: в нём работают приложение GameSir, прошивка и настройка вибрации. Игры вибрацию не получают.',
@@ -92,8 +92,8 @@ function renderModes(cur) {
   const keys = ks => ks.map(k => `<span class="key">${k}</span>`).join('<span>+</span>');
   $('#modeLead').textContent = (st.pad ? L('Подсвечен режим, в котором геймпад сейчас. ', 'The highlighted mode is the current one. ')
     : L('Подключи геймпад, и здесь будет видно, в каком он режиме. ', 'Connect the controller to see its mode here. '))
-    + L('Прошивка 9515: зажми M, потом Home (геймпад вздрогнет, кнопки не уходят в телефон), нажми букву.',
-      'Firmware 9515: hold M, then Home (the controller buzzes, buttons stop reaching the phone), tap a letter.');
+    + L('Прошивка 9516: зажми M, потом Home (геймпад вздрогнет, кнопки не уходят в телефон), нажми букву.',
+      'Firmware 9516: hold M, then Home (the controller buzzes, buttons stop reaching the phone), tap a letter.');
   $('#modeList').innerHTML = MODES.map(m => `
     <div class="mode-row${m === cur ? ' on' : ''}" style="--c:${m.c}">
       <span class="dot" style="background:${m.c}"></span>
@@ -326,8 +326,8 @@ $('#tApply').onclick = () => tuneApply();
 $('#tReset').onclick = () => tuneApply(TUNE0);
 $('#tSweep').onclick = () => { show('measure'); sweep('amp'); };
 
-// ---- firmware: the 9515 edits ship with the app (assets/edits_9515.txt, from tools/mk9515.py)
-const EDITS = (G8.asset('edits_9515.txt') || '').split('\n').map(l => l.split('#')[0].trim()).filter(Boolean).map(l => l.split(':'));
+// ---- firmware: the 9516 edits ship with the app (assets/edits_9516.txt, from tools/mk9516.py)
+const EDITS = (G8.asset('edits_9516.txt') || '').split('\n').map(l => l.split('#')[0].trim()).filter(Boolean).map(l => l.split(':'));
 function stepState(sel, text, err) { const el = $(sel); el.textContent = text; el.classList.toggle('err', !!err); }
 const mb = n => L((n / 1048576).toFixed(1).replace('.', ','), (n / 1048576).toFixed(1));
 
@@ -355,18 +355,18 @@ async function fwBuild() {
   stepState('#fwBuildState', L('Готово: ', 'Done: ') + r.path);
 }
 
-// ---- firmware gate: the pad's Android-mode USB id carries the firmware (bcdDevice 0x9515 = G8 Lab's 9515; 0x95xx = an older one).
+// ---- firmware gate: the pad's Android-mode USB id carries the firmware (bcdDevice 0x9516 = G8 Lab's 9516; 0x95xx = an older one).
 // Not our firmware -> full screen: flash or quit. The flash itself is Main.flash() / Flasher.java.
-const FW_MARK = 0x9515;
+const FW_MARK = 0x9516;
 function gate(kind, r) {
   const g = $('#gate'), run = kind === 'run';
   g.hidden = !kind;
   if (!kind) return;
   const T = {
-    update: RU ? ['Обновить прошивку пульта', 'Новая прошивка 9515: выбранный режим не сбрасывается на Android после сна пульта, буквы в M + Home срабатывают всегда. Настройки вибрации сохранятся. Около минуты.', 'Обновить']
-      : ['Update the controller firmware', 'New firmware 9515: the mode you chose no longer drops to Android after the controller sleeps, and the M + Home letters always work. Rumble settings stay. About a minute.', 'Update'],
-    need: RU ? ['Нужна прошивка G8 Lab', 'В пульте другая прошивка. G8 Lab работает с 9515: вибрация в DualSense, режимы на M + Home, настройка моторов. Прошивка займёт около минуты.', 'Прошить']
-      : ['G8 Lab needs its firmware', 'The controller runs other firmware. G8 Lab works with 9515: rumble in DualSense mode, modes on M + Home, motor tuning. Flashing takes about a minute.', 'Flash'],
+    update: RU ? ['Обновить прошивку пульта', 'Новая прошивка 9516: M + Home + A сама определяет телефон, Android или iPhone. Выбранный режим не сбрасывается после сна пульта. Настройки вибрации сохранятся. Около минуты.', 'Обновить']
+      : ['Update the controller firmware', 'New firmware 9516: M + Home + A detects the phone, Android or iPhone. The mode you chose stays after the controller sleeps. Rumble settings stay. About a minute.', 'Update'],
+    need: RU ? ['Нужна прошивка G8 Lab', 'В пульте другая прошивка. G8 Lab работает с 9516: вибрация в DualSense, режимы на M + Home, настройка моторов. Прошивка займёт около минуты.', 'Прошить']
+      : ['G8 Lab needs its firmware', 'The controller runs other firmware. G8 Lab works with 9516: rumble in DualSense mode, modes on M + Home, motor tuning. Flashing takes about a minute.', 'Flash'],
     loader: RU ? ['Пульт ждёт прошивку', 'Пульт в режиме загрузчика: прошлая прошивка не закончилась. Прошей его заново.', 'Прошить']
       : ['The controller is waiting for firmware', 'The controller is in its loader: the last flash did not finish. Flash it again.', 'Flash'],
     run: RU ? ['Прошиваю', 'Не отключай пульт и не закрывай приложение. Android может спросить разрешение на USB: нажми «ОК».']

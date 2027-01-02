@@ -7,7 +7,7 @@ BT=$SDK/build-tools/37.0.0
 JAR=$SDK/platforms/android-36/android.jar
 rm -rf build && mkdir -p build/classes build/dex build/assets
 cp -R assets/. build/assets/  # "/.": GNU cp would nest the folder
-cp ../patches/edits_9515.txt build/assets/  # our patch; the GameSir image itself is downloaded on the phone
+cp ../patches/edits_9516.txt build/assets/  # our patch; the GameSir image itself is downloaded on the phone
 javac -nowarn -source 17 -target 17 -classpath "$JAR" -d build/classes src/lab/rumble/*.java
 "$BT/d8" --min-api 31 --lib "$JAR" --output build/dex build/classes/lab/rumble/*.class
 "$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A build/assets

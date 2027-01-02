@@ -25,7 +25,7 @@ rumble command to 100 ms and multiplies the strength by 15, so the motor barely 
 
 ## What G8 Lab changes
 
-Firmware **9515** is the official 9011 firmware with a small patch:
+Firmware **9516** is the official 9011 firmware with a small patch:
 
 - **DualSense rumble that follows the game.** Motor strength 1:1 (0–255), and the rumble lasts until the game stops
   it, so short taps, long rumbles and everything in between come through.
@@ -38,11 +38,14 @@ Firmware **9515** is the official 9011 firmware with a small patch:
 
 | Keys | Mode | LED | Rumble in games |
 |---|---|---|---|
-| M + Home + **A** | Android | blue | no (Android mode has no rumble output) |
+| M + Home + **A** | automatic: Android, or iPhone mode on an iPhone | blue / turquoise | no (Android mode has no rumble output) |
 | M + Home + **B** | DualSense | white | **yes, in every game** |
 | M + Home + **X** | Xbox 360 | green | almost certainly not, unless your phone's kernel `xpad` drives it |
 
 So: flash once, press **M + Home + B**, play.
+
+On an iPhone all three modes switch the same way, and **A** brings the iPhone mode back without a replug. Flashing needs
+an Android phone once; the firmware stays in the controller. Rumble in iOS games has not been tested.
 
 ## Install
 
@@ -60,7 +63,7 @@ So: flash once, press **M + Home + B**, play.
 ### How flashing works, and what could go wrong
 
 - The app downloads the **official** 9011 firmware from GameSir's own update server (`ota.xiaoji.com`), checks its
-  SHA-256, and applies the patch from this repository ([`patches/edits_9515.txt`](patches/edits_9515.txt)) on the
+  SHA-256, and applies the patch from this repository ([`patches/edits_9516.txt`](patches/edits_9516.txt)) on the
   phone. GameSir's firmware is not part of this repository or of the APK.
 - It switches the controller into its USB loader the same way GameSir's app does, then writes only the blocks that
   differ. Block 0 is erased first and written last, every block is checked by CRC, then the controller restarts.
@@ -95,7 +98,7 @@ Tuning spreads it over the whole range.
 
 - **Measure**: rumbles the controller and measures delay, duration and level, plus strength and duration sweeps.
 - **Mode**: shows which mode the controller is in and the key combos.
-- **Tuning**: strength and per-motor threshold / maximum (Android mode, firmware 9515).
+- **Tuning**: strength and per-motor threshold / maximum (Android mode, firmware 9516).
 - **Firmware**: download, flash, or save a zip for GameSir's app.
 
 Works with touch or with the controller itself: D-pad to move, A to press, B to stop or go back, LB / RB to switch
@@ -120,8 +123,8 @@ Firmware tools (Python 3, no extra packages):
 
 ```sh
 sh tools/fetch_deps.sh          # pi32v2-isa, jun182's mfifw.py, official firmware 8900 + 9011 (gitignored folders)
-python3 -I tools/mk9515.py      # assemble the patch -> patches/edits_9515.txt
-python3 -I tools/build_fw.py 9011 9515 patches/edits_9515.txt   # -> build/9515/G8-Plus-MFi-firmware-9515.zip
+python3 -I tools/mk9516.py      # assemble the patch -> patches/edits_9516.txt
+python3 -I tools/build_fw.py 9011 9516 patches/edits_9516.txt   # -> build/9516/G8-Plus-MFi-firmware-9516.zip
 python3 tools/test_modes.py     # runs the patched firmware in an emulator: mode after sleep / replug, M + Home + letter
 sh app/test/check.sh            # the app's on-phone build == build_fw.py; the flasher against a simulated loader
 ```
@@ -130,7 +133,7 @@ Layout:
 
 - `app/`: the Android app. A WebView UI (`assets/web`) over a small Java bridge: rumble and accelerometer trials,
   the GameSir vendor channel, the on-phone firmware build and the USB flasher.
-- `patches/`: edit files (`<hex offset>:<hex bytes>`) applied to an official image. `edits_9515.txt` is current.
+- `patches/`: edit files (`<hex offset>:<hex bytes>`) applied to an official image. `edits_9516.txt` is current.
 - `tools/`: the patch assembler, zip builder, firmware emulator with its test, and reverse-engineering helpers.
 - `docs/NOTES.md`: reverse-engineering notes (firmware layout, USB modes, rumble path, the loader protocol,
   measurements). `docs/DESIGN.md`: the app's design plan.

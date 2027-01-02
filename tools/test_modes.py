@@ -1,16 +1,16 @@
 """Runs the patched firmware in an emulator (tools/emu.py) and checks what the pad does after a start and on M + Home.
 
-usage: python3 tools/test_modes.py [edits.txt]   (default patches/edits_9515.txt; needs firmware/9011, see fetch_deps.sh)
+usage: python3 tools/test_modes.py [edits.txt]   (default patches/edits_9516.txt; needs firmware/9011, see fetch_deps.sh)
 The main chip's real code runs from boot; the two chips next to it are modelled by the packets they send: the USB-PD chip
 (saved settings on request, sticks + a trigger every 3 ms) and the chip of the other half (keys + the other trigger).
-There is no USB host, so mode 17 (auto-detect) stays 17; on an Android phone it ends in Android mode.
+There is no USB host, so mode 17 (auto-detect) stays 17 until a test reports what was found.
 """
 import os, struct, sys
 from multiprocessing import Pool
 from emu import Emu, Stop, ROOT
 
 STATE, CFG, USB_MODE = 0x5940, 0x50F4, 0x4415
-ANDROID, DS5, XBOX, AUTO = 7, 4, 6, 17
+ANDROID, DS5, XBOX, IPHONE, AUTO = 7, 4, 6, 13, 17
 M, HOME, KEY = 1 << 21, 17, {'A': 3, 'B': 7, 'X': 8, 'Y': 9}     # M: key word bit; the rest: main chip pins
 
 
@@ -138,12 +138,33 @@ def restart(k):
 def select(k):
     area, letter, trigger, want = k
     p = Pad(area, ANDROID, True, trigger).run(900)
-    p.e.st(USB_MODE, 1, ANDROID if want != ANDROID else DS5)
+    p.e.st(USB_MODE, 1, ANDROID if want != AUTO else DS5)
     p.run(100, 'H', M); p.run(100, 'H' + letter, M)
     muted, mode = p.keys & 0xFF, p.mode
     p.run(100); p.run(100, 'A')
     return f"M + Home + {letter}, resting trigger {trigger}: mode, keys sent meanwhile, buzzes, A works afterwards", \
         (mode, muted, p.buzz, p.keys & 1), (want, 0, 1, 1)
+
+
+def autodetect(k):
+    """M + Home + A from DualSense; the firmware's own detection then reports the host while A is still held."""
+    area, found, want = k
+    p = Pad(area, DS5, True).run(900)
+    p.run(100, 'H', M); p.run(50, 'HA', M)
+    searching = p.mode
+    p.e.call(0x1E1EA82, found)
+    p.run(200, 'HA', M); held = p.mode
+    p.run(100); p.run(50, 'H', M); p.run(50, 'HA', M)              # a second press looks again
+    return f"M + Home + A, detection result {found}: mode while searching, with A still held, saved mode, on the next press", \
+        (searching, held, p.e.b(CFG + 365), p.mode), (AUTO, want, AUTO, AUTO)
+
+
+def led(k):
+    area, mode, want = k
+    p = Pad(area, DS5, True).run(900)
+    p.e.st(USB_MODE, 1, mode); p.e.st(STATE + 32, 1, 1); p.e.st(STATE + 460, 1, 1)   # USB ready, iPhone link up
+    p.run(100)
+    return f"LED colour in mode {mode}", f'{p.e.w(STATE + 600):06x}', want
 
 
 def usb_switch(k):
@@ -175,11 +196,14 @@ def check(k): return k[0](k[1])
 
 
 if __name__ == '__main__':
-    area = patched(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'patches', 'edits_9515.txt'))
+    area = patched(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'patches', 'edits_9516.txt'))
     jobs = [(restart, (area, saved, wake, want)) for wake in (False, True) for saved, want in ((DS5, DS5), (XBOX, XBOX), (ANDROID, AUTO), (13, AUTO))]
-    jobs += [(select, (area, l, t, m)) for t in (100, 200, 600) for l, m in (('A', ANDROID), ('B', DS5), ('X', XBOX))]
+    jobs += [(select, (area, l, t, m)) for t in (100, 200, 600) for l, m in (('A', AUTO), ('B', DS5), ('X', XBOX))]
     jobs += [(usb_switch, (area, 'B', DS5)), (usb_switch, (area, 'X', XBOX))]
     jobs += [(lightbar, (area, DS5, DS5)), (lightbar, (area, AUTO, ANDROID))]
+    # 0, 7: Android; 2, 8: PC-like hosts, Android too so that G8 Lab can always reach the pad; 9: iPhone
+    jobs += [(autodetect, (area, f, m)) for f, m in ((0, ANDROID), (7, ANDROID), (2, ANDROID), (8, ANDROID), (9, IPHONE))]
+    jobs += [(led, (area, m, c)) for m, c in ((DS5, 'ffffff'), (XBOX, '00ff00'), (ANDROID, '0000ff'), (IPHONE, '00ffff'))]
     with Pool() as pool: res = pool.map(check, jobs, 1)
     for what, got, want in res: print('ok  ' if got == want else 'FAIL', what, '' if got == want else f'-> got {got}, want {want}')
     sys.exit(any(got != want for _, got, want in res))
